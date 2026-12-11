@@ -4,7 +4,7 @@ import Security
 
 // Owns the device signing key. The key is generated on-device, stored in
 // the keychain, and never leaves the device.
-final class KeychainManager: ObservableObject {
+final class KeychainManager {
     static let shared = KeychainManager()
 
     private init() {}
@@ -85,7 +85,7 @@ final class KeychainManager: ObservableObject {
     }
 
     private func keychainError(_ status: OSStatus, action: String) -> NSError {
-        let message = SecCopyErrorMessageString(status, nil) as String?
+        let message = SecCopyErrorMessageString(status, nil).map { $0 as String }
             ?? "Keychain error \(status)"
         return NSError(
             domain: "OperatorSealKeychain",
