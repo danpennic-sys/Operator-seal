@@ -35,11 +35,11 @@ struct SealedRecord: Identifiable {
         let payloadBytes = Data(payloadText.utf8)
         self.payload = payloadBytes.base64EncodedString()
 
-        let payloadHashData = Data(SHA256.hash(data: payloadBytes))
+        let payloadHashData = Data(Array(SHA256.hash(data: payloadBytes)))
         self.payloadHash = payloadHashData.hexEncoded
 
         if let photoData = photoData {
-            self.photoHash = Data(SHA256.hash(data: photoData)).hexEncoded
+            self.photoHash = Data(Array(SHA256.hash(data: photoData))).hexEncoded
         } else {
             self.photoHash = nil
         }
@@ -129,7 +129,7 @@ extension SealedRecord {
             return result(.indeterminate, "Could not decode payload.")
         }
 
-        let computedHashHex = Data(SHA256.hash(data: payloadData)).hexEncoded
+        let computedHashHex = Data(Array(SHA256.hash(data: payloadData))).hexEncoded
         guard computedHashHex == payloadHash else {
             return result(.fail, "Payload hash mismatch: the note text does not match the recorded hash.")
         }

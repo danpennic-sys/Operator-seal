@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 // Paste a record, get exactly PASS / FAIL / INDETERMINATE. The verdict

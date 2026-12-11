@@ -8,7 +8,7 @@ extension String {
         var index = startIndex
         while index < endIndex {
             let next = self.index(index, offsetBy: 2)
-            guard let byte = UInt8(self[index..<next], radix: 16) else { return nil }
+            guard let byte = UInt8(String(self[index..<next]), radix: 16) else { return nil }
             data.append(byte)
             index = next
         }

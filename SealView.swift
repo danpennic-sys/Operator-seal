@@ -1,6 +1,8 @@
 import CryptoKit
+import Foundation
 import PhotosUI
 import SwiftUI
+import UIKit
 
 // PHPicker representable for selecting a single image.
 struct PHPickerProvider: UIViewControllerRepresentable {
@@ -135,7 +137,6 @@ struct SealView: View {
                     ShareLink(item: shareURL) {
                         Text("Share")
                     }
-                    .buttonStyle(.bordered)
                 }
             }
         }

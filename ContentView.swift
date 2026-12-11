@@ -1,6 +1,7 @@
+import Foundation
 import SwiftUI
 
-enum AppTab {
+enum AppTab: Hashable {
     case seal, verify, history
 }
 

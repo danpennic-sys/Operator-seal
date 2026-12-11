@@ -85,8 +85,7 @@ final class KeychainManager {
     }
 
     private func keychainError(_ status: OSStatus, action: String) -> NSError {
-        let message = SecCopyErrorMessageString(status, nil).map { $0 as String }
-            ?? "Keychain error \(status)"
+        let message = "Keychain error \(status)"
         return NSError(
             domain: "OperatorSealKeychain",
             code: Int(status),

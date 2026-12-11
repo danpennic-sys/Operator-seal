@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 // One sealed record as stored in history.jsonl. The record JSON itself
@@ -26,7 +27,7 @@ struct HistoryView: View {
                     Text("No sealed records yet.")
                         .foregroundColor(.secondary)
                 } else {
-                    List(entries.reversed()) { entry in
+                    List(Array(entries.reversed())) { entry in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Text(entry.dateString)
