@@ -1,174 +1,281 @@
-import SwiftUI
-import PhotosAPI   // (will be replaced by PhotosUI in the actual file – see note)
-import PhotosUI
 import CryptoKit
+import PhotosUI
+import SwiftUI
 
 // PHPicker representable for selecting a single image.
 struct PHPickerProvider: UIViewControllerRepresentable {
-  @Binding var uiImage: UIImage?
-  @Binding var isPresented: Bool
-  var filter: PHPickerFilter = .images
+    @Binding var uiImage: UIImage?
+    @Binding var isPresented: Bool
+    var filter: PHPickerFilter = .images
 
-  func makeUIViewController(context: Context) -> PHPickerViewController {
-    var config = PHPickerConfiguration()
-    config.filter = filter
-    config.selectionLimit = 1
-    let picker = PHPickerViewController(configuration: config)
-    picker.delegate = context.coordinator
-    return picker
-  }
-
-  func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
-
-  func makeCoordinator() -> Coordinator {
-    Coordinator(self)
-  }
-
-  class Coordinator: NSObject, PHPickerViewControllerDelegate {
-    init(_ parent: PHPickerProvider) { self.parent = parent }
-    var parent: PHPickerProvider
-
-    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-      parent.isPresented = false
-      for result in results {
-        result.itemProvider.loadObject(ofClass: UIImage.self) { [weak parent] obj, _ in
-          if let image = obj as? UIImage { parent?.uiImage = image }
-        }
-      }
-      picker.dismiss(animated: true)
+    func makeUIViewController(context: Context) -> PHPickerViewController {
+        var config = PHPickerConfiguration()
+        config.filter = filter
+        config.selectionLimit = 1
+        let picker = PHPickerViewController(configuration: config)
+        picker.delegate = context.coordinator
+        return picker
     }
-  }
+
+    func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    final class Coordinator: NSObject, PHPickerViewControllerDelegate {
+        init(_ parent: PHPickerProvider) { self.parent = parent }
+        var parent: PHPickerProvider
+
+        func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+            parent.isPresented = false
+            picker.dismiss(animated: true)
+            for result in results {
+                result.itemProvider.loadObject(ofClass: UIImage.self) { [weak self] object, _ in
+                    guard let image = object as? UIImage else { return }
+                    DispatchQueue.main.async {
+                        self?.parent.uiImage = image
+                    }
+                }
+            }
+        }
+    }
 }
 
+// Proof first, then input. The proof card is always visible: the bundled
+// example record on first launch, the fresh record after sealing.
 struct SealView: View {
-  @State private var noteText: String = ""
-  @State private var selectedImage: UIImage?
-  @State private var isShowingPicker = false
-  @State private var isShowingVerdict = false
-  @State private var verdict = ""
-  @State private var explanation = ""
-  @State private var fingerprint = ""
-  @State private var lastRecordJSON = ""
-  @StateObject private var keychain = KeychainManager()
+    @State private var noteText: String = ""
+    @State private var selectedImage: UIImage?
+    @State private var isShowingPicker = false
+    @State private var errorMessage: String?
 
-  var body: some View {
-    VStack(spacing: 20) {
-      TextField("Enter your note", text: $noteText)
-        .textFieldStyle(.roundedBorder)
-        .frame(height: 100)
+    // The record shown on the proof card, and its real verification result.
+    @State private var displayedJSON: String = SealedRecord.exampleJSON
+    @State private var isExample: Bool = true
+    @State private var result: VerificationResult = SealedRecord.verify(json: SealedRecord.exampleJSON)
+    @State private var shareURL: URL?
 
-      HStack {
-        if let img = selectedImage {
-          Image(uiImage: img)
-            .resizable()
-            .scaledToFit()
-            .frame(height: 150)
-            .cornerRadius(8)
-        } else {
-          Button("Pick Photo") { isShowingPicker = true }
-            .buttonStyle(.bordered)
+    @State private var keyFingerprint: String?
+
+    private var canSeal: Bool {
+        !noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || selectedImage != nil
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                header
+                proofCard
+                if let errorMessage = errorMessage {
+                    errorBanner(errorMessage)
+                }
+                composer
+            }
+            .padding()
         }
-        Button("Seal") { sealRecord() }
-          .buttonStyle(.borderedProminent)
-          .disabled(noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && selectedImage == nil)
-      }
-
-      if !lastRecordJSON.isEmpty {
-        VStack(spacing: 8) {
-          Text("Verdict: \(verdict)")
-            .font(.headline)
-          Text(explanation)
-            .font(.subheadline)
-          Text("Fingerprint: \(fingerprint)")
-            .font(.subheadline)
-          Button("Copy Fingerprint") { UIPasteboard.general.string = fingerprint }
-            .buttonStyle(.bordered)
-          Button("Share Record") { shareRecord() }
-            .buttonStyle(.bordered)
+        .sheet(isPresented: $isShowingPicker) {
+            PHPickerProvider(uiImage: $selectedImage, isPresented: $isShowingPicker)
         }
+        .onAppear {
+            refreshKeyLine()
+            updateShareFile()
+        }
+    }
+
+    // MARK: - Header
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("OPERATOR SEAL")
+                .font(.title2)
+                .fontWeight(.bold)
+            Text("Proof, not promise.")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+            if let keyFingerprint = keyFingerprint {
+                Text("Your key · \(keyFingerprint)…")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            } else {
+                Text("No key yet — one is made when you seal.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+
+    // MARK: - Proof card
+
+    private var proofCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(isExample ? "SEALED — EXAMPLE" : "SEALED — JUST NOW")
+                .font(.caption)
+                .fontWeight(.semibold)
+                .foregroundColor(.secondary)
+            Text(previewText)
+                .font(.title3)
+            Text(result.verdict.rawValue)
+                .font(.largeTitle)
+                .fontWeight(.bold)
+            Text("Verified offline · Ed25519 · SHA-256")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+            if !result.fingerprint.isEmpty {
+                Text("\(result.fingerprint)…")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            HStack(spacing: 12) {
+                Button("Verify this") {
+                    result = SealedRecord.verify(json: displayedJSON)
+                }
+                .buttonStyle(.bordered)
+                if let shareURL = shareURL {
+                    ShareLink(item: shareURL) {
+                        Text("Share")
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .background(Color.secondary.opacity(0.1))
         .cornerRadius(10)
-      }
-    }
-    .padding()
-    .navigationTitle("Seal")
-    .sheet(isPresented: $isShowingPicker) {
-      PHPickerProvider(uiImage: $selectedImage, isPresented: $isShowingPicker)
-    }
-  }
-
-  // MARK: - Seal logic
-  func sealRecord() {
-    // Ensure a key exists; generate one if missing.
-    do { _ = try keychain.loadPrivateKey() }
-    catch { try? keychain.generateKey() }
-
-    guard let privateKey = try? keychain.loadPrivateKey(),
-          !noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-      verdict = "Key error"; explanation = "Could not load or generate signing key."; isShowingVerdict = true; return
     }
 
-    let photoData = selectedImage?.jpegData(compressionRatio: 1.0)
-    let record = SealedRecord(payloadText: noteText, photoData: photoData, privateKey: privateKey)
-    let json = SealedRecord.canonicalJSON(for: record)
-    lastRecordJSON = json
-
-    // --- Real verification on the fresh record (fix #12) ---
-    let pk = privateKey.publicKey
-    verdict = verify(record: record, publicKey: pk) ? "PASS" : "FAIL"
-    explanation = verdict == "PASS"
-      ? "The record is intact: the payload hash and Ed25519 signature both verify correctly."
-      : "The record has been tampered with or the signature is invalid."
-    fingerprint = record.publicKeyFingerprint
-
-    isShowingVerdict = true
-    appendToHistory(json)
-    noteText = ""
-    selectedImage = nil
-  }
-
-  // Standalone verification used by both Seal and Verify (fixes #3, #11).
-  func verify(record: SealedRecord, publicKey: Curve25519.Signing.PublicKey) -> Bool {
-    guard let payloadData = Data(base64Encoded: record.payload),
-          let computedHashHex = SHA256.hash(payloadData).map({ String(format: "%02x", $0) }).joined(),
-          computedHashHex == record.payloadHash else { return false }
-
-    guard let payloadHashData = record.payloadHash.hexDecoded, payloadHashData.count == 32 else { return false }
-    guard let pkData = record.publicKey.hexDecoded, pkData.count == 32 else { return false }
-    guard let verifiedPK = try? Curve25519.Signing.PublicKey(rawRepresentation: pkData) else { return false }
-    guard let signatureData = record.signature.hexDecoded, signatureData.count == 64 else { return false }
-
-    // Note: we do NOT check photo_hash here – verdict is based solely on payload hash + signature (fix #11).
-    return verifiedPK.isValidSignature(signatureData, for: payloadHashData)
-  }
-
-  // MARK: - Share
-  func shareRecord() {
-    let json = lastRecordJSON
-    let doc = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-    let fileURL = doc.appendingPathComponent("record.json")
-    do {
-      try json.write(to: fileURL, atomically: true, encoding: .utf8)
-      UIApplication.shared.windows.first?.rootViewController?.present(
-        UIActivityViewController(activityItems: [fileURL], applicationActivities: nil),
-        animated: true
-      )
-    } catch {
-      // silently fail – user sees no crash
+    private var previewText: String {
+        if !result.notePreview.isEmpty {
+            return result.notePreview
+        }
+        return result.hasPhoto ? "Photo sealed" : ""
     }
-  }
 
-  // MARK: - History persistence (append-only)
-  func appendToHistory(_ json: String) {
-    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-    let historyURL = docs.appendingPathComponent("history.jsonl", creates: true)
-    if let handle = try? FileHandle(forWritingTo: historyURL) {
-      handle.seekToEndOfFile()
-      handle.write((json + "\n").data(using: .utf8)!)
-      handle.closeFile()
-    } else {
-      try? (json + "\n").data(using: .utf8)!.write(to: historyURL)
+    // MARK: - Error banner
+
+    // Renders above the composer whether or not any record exists.
+    private func errorBanner(_ message: String) -> some View {
+        Text(message)
+            .font(.subheadline)
+            .foregroundColor(.red)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+            .background(Color.red.opacity(0.1))
+            .cornerRadius(10)
     }
-  }
+
+    // MARK: - Composer
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("What are you sealing?")
+                .font(.headline)
+            TextEditor(text: $noteText)
+                .frame(minHeight: 100)
+                .border(Color.gray, width: 1)
+            HStack(alignment: .top, spacing: 12) {
+                if let image = selectedImage {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 80)
+                        .cornerRadius(8)
+                }
+                Button(selectedImage == nil ? "Add photo" : "Change photo") {
+                    isShowingPicker = true
+                }
+                .buttonStyle(.bordered)
+                if selectedImage != nil {
+                    Button("Remove") {
+                        selectedImage = nil
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            Button("SEAL") {
+                sealRecord()
+            }
+            .buttonStyle(.borderedProminent)
+            .frame(maxWidth: .infinity)
+            .disabled(!canSeal)
+        }
+    }
+
+    // MARK: - Sealing
+
+    private func sealRecord() {
+        do {
+            // Ensure a key exists; generate one if missing.
+            try KeychainManager.shared.generateKey()
+            let privateKey = try KeychainManager.shared.loadPrivateKey()
+
+            let photoData = selectedImage?.jpegData(compressionQuality: 1.0)
+            let record = try SealedRecord(
+                payloadText: noteText,
+                photoData: photoData,
+                privateKey: privateKey
+            )
+            let json = record.canonicalJSON
+
+            try appendToHistory(json, sealedAt: record.timestamp)
+
+            displayedJSON = json
+            isExample = false
+            // Run the real verification on the fresh record; never assert PASS.
+            result = SealedRecord.verify(json: json)
+            errorMessage = nil
+            noteText = ""
+            selectedImage = nil
+            refreshKeyLine()
+            updateShareFile()
+        } catch {
+            errorMessage = "Key error — \(error.localizedDescription)"
+        }
+    }
+
+    private func refreshKeyLine() {
+        if let hex = try? KeychainManager.shared.publicKeyHex() {
+            keyFingerprint = String(hex.prefix(8))
+        } else {
+            keyFingerprint = nil
+        }
+    }
+
+    // Share exports a real .json file holding the displayed record.
+    private func updateShareFile() {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("operator-seal-record.json")
+        do {
+            try displayedJSON.write(to: url, atomically: true, encoding: .utf8)
+            shareURL = url
+        } catch {
+            shareURL = nil
+        }
+    }
+
+    // MARK: - History persistence (append-only)
+
+    // Each line wraps the byte-pure record with its seal time:
+    // {"record":"<canonical record JSON>","sealed_at":"<ISO8601>"}
+    private func appendToHistory(_ json: String, sealedAt: Date) throws {
+        let wrapper: [String: String] = [
+            "sealed_at": ISO8601DateFormatter().string(from: sealedAt),
+            "record": json
+        ]
+        let lineData = try JSONSerialization.data(withJSONObject: wrapper, options: [.sortedKeys])
+        var line = lineData
+        line.append(Data("\n".utf8))
+
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let historyURL = docs.appendingPathComponent("history.jsonl")
+        if FileManager.default.fileExists(atPath: historyURL.path) {
+            let handle = try FileHandle(forWritingTo: historyURL)
+            defer { try? handle.close() }
+            _ = try handle.seekToEnd()
+            try handle.write(contentsOf: line)
+        } else {
+            try line.write(to: historyURL)
+        }
+    }
 }

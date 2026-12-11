@@ -1,95 +1,134 @@
 import SwiftUI
 
+// One sealed record as stored in history.jsonl. The record JSON itself
+// stays byte-pure; the seal time rides alongside it in the wrapper line.
+struct HistoryEntry: Identifiable {
+    let id = UUID()
+    let sealedAt: Date?
+    let notePreview: String
+    let fingerprint: String
+    let recordJSON: String
+
+    var dateString: String {
+        guard let sealedAt = sealedAt else { return "Date not recorded" }
+        return DateFormatter.localizedString(from: sealedAt, dateStyle: .short, timeStyle: .short)
+    }
+}
+
 struct HistoryView: View {
-  @State private var entries: [(date: String, notePreview: String, fingerprint: String, recordJSON: String)] = []
-  @State private var showingRecordDetail = false
-  @State var recordToShow: SealedRecord?
+    @State private var entries: [HistoryEntry] = []
+    @State private var selectedEntry: HistoryEntry?
 
-  var body: some View {
-    NavigationView {
-      if entries.isEmpty {
-        Text("No sealed records yet.")
-          .foregroundColor(.secondary)
-          .navigationTitle("History")
-      } else {
-        List(entries.reversed()) { item in
-          VStack(alignment: .leading) {
-            HStack {
-              Text(item.date)
-                .font(.subheadline)
-              Spacer()
-              Text(item.fingerprint)
-                .font(.caption)
-                .foregroundColor(.secondary)
+    var body: some View {
+        NavigationStack {
+            Group {
+                if entries.isEmpty {
+                    Text("No sealed records yet.")
+                        .foregroundColor(.secondary)
+                } else {
+                    List(entries.reversed()) { entry in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(entry.dateString)
+                                    .font(.subheadline)
+                                Spacer()
+                                Text(entry.fingerprint)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            Text(entry.notePreview)
+                                .font(.footnote)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            selectedEntry = entry
+                        }
+                    }
+                }
             }
-            Text("Note: \(item.notePreview)")
-              .font(.footnote)
-          }
-          .onTapGesture {
-            if let jsonData = item.recordJSON.data(using: .utf8),
-               let record = try? JSONDecoder().decode(SealedRecord.self, from: jsonData) {
-              recordToShow = record
-              showingRecordDetail = true
+            .navigationTitle("History")
+        }
+        .onAppear(perform: loadRecords)
+        .sheet(item: $selectedEntry) { entry in
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Sealed record")
+                    .font(.headline)
+                Text(entry.dateString)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                ScrollView {
+                    Text(entry.recordJSON)
+                        .font(.system(.body, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-          }
+            .padding()
         }
-        .navigationTitle("History")
-      }
     }
-    .onAppear(perform: loadRecords)
-    .sheet(isPresented: $showingRecordDetail) {
-      if let rec = recordToShow {
-        VStack(alignment: .leading, spacing: 12) {
-          Text("Full Record:")
-            .font(.headline)
-          Text(SealedRecord.canonicalJSON(for: rec))
-            .font(.system(.body, design: .monospaced))
-            .lineSpacing(4)
-        }
-        .padding()
-      }
-    }
-  }
 
-  // Parse history.jsonl – each line is a canonical JSON record (fix #9).
-  func loadRecords() {
-    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-    let fileURL = docs.appendingPathComponent("history.jsonl")
-    do {
-      let contents = try String(contentsOf: fileURL, encoding: .utf8)
-      entries = contents.components(separatedBy: "\n")
-        .compactMap { $0.isEmpty ? nil : $0 }
-        .compactMap { line in
-          // Extract needed fields from the canonical JSON line.
-          let dateStr = extractJSONField(from: line, key: "timestamp") ?? DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .none)
-          // Note: the record JSON spec does not include "timestamp", so we use the seal time.
-          // For preview, decode payload base64.
-          let payloadHash = extractJSONField(from: line, key: "payload_hash") ?? ""
-          let payload = extractJSONField(from: line, key: "payload") ?? ""
-          let notePreview: String
-          if let pData = Data(base64Encoded: payload) {
-            let text = String(decoding: pData, as: UTF8.self)
-            notePreview = text.isEmpty ? "" : String(text.prefix(20)) + (text.count > 20 ? "..." : "")
-          } else {
-            notePreview = ""
-          }
-          let fp = extractJSONField(from: line, key: "public_key")?.prefix(16).map { String($0) }.joined() ?? ""
-          return (date: dateStr, notePreview: notePreview, fingerprint: fp, recordJSON: line)
+    // Parse history.jsonl. Each line is a wrapper
+    // {"sealed_at":"<ISO8601>","record":"<canonical record JSON>"};
+    // a bare record line is also tolerated (date unknown).
+    private func loadRecords() {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let fileURL = docs.appendingPathComponent("history.jsonl")
+        guard let contents = try? String(contentsOf: fileURL, encoding: .utf8) else {
+            entries = []
+            return
         }
-    } catch {
-      entries = []
+        entries = contents
+            .components(separatedBy: "\n")
+            .filter { !$0.isEmpty }
+            .compactMap { entry(fromLine: $0) }
     }
-  }
 
-  // Very simple JSON field extractor for the history lines.
-  func extractJSONField(from json: String, key: String) -> String? {
-    let pattern = "\"\(key)\":"
-    guard let range = json.range(of: pattern) else { return nil }
-    let after = String(json[range.upperBound...])
-    if after.starts(with: "\"") {
-      guard let end = after.firstIndex(of: "\"") else { return nil }
-      return String(after[..<end])
+    private func entry(fromLine line: String) -> HistoryEntry? {
+        guard let lineData = line.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: lineData),
+              let fields = object as? [String: Any] else {
+            return nil
+        }
+
+        let recordJSON: String
+        let sealedAt: Date?
+        if let wrapped = fields["record"] as? String {
+            recordJSON = wrapped
+            if let sealedAtString = fields["sealed_at"] as? String {
+                sealedAt = ISO8601DateFormatter().date(from: sealedAtString)
+            } else {
+                sealedAt = nil
+            }
+        } else {
+            // Bare record line: no wrapper, no recorded date.
+            recordJSON = line
+            sealedAt = nil
+        }
+
+        var notePreview = ""
+        var fingerprint = ""
+        var hasPhoto = false
+        if let recordData = recordJSON.data(using: .utf8),
+           let recordObject = try? JSONSerialization.jsonObject(with: recordData),
+           let recordFields = recordObject as? [String: Any] {
+            if let payload = recordFields["payload"] as? String,
+               let payloadData = Data(base64Encoded: payload) {
+                notePreview = String(decoding: payloadData, as: UTF8.self)
+            }
+            if let publicKey = recordFields["public_key"] as? String {
+                fingerprint = String(publicKey.prefix(8)) + "…"
+            }
+            hasPhoto = recordFields["photo_hash"] is String
+        }
+        if notePreview.isEmpty && hasPhoto {
+            notePreview = "Photo sealed"
+        }
+
+        return HistoryEntry(
+            sealedAt: sealedAt,
+            notePreview: notePreview,
+            fingerprint: fingerprint,
+            recordJSON: recordJSON
+        )
     }
-    return nil
-  }
 }
