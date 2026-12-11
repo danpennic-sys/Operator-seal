@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en-US</string>
+  <key>CFBundleExecutable</key>
+  <string>(name of your executable)</string>
+  <key>CFBundleIdentifier</key>
+  <string>com.operatorpages.seal</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>Operator Seal</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.0</string>
+  <key>CFBundleSignature</key>
+  <string>????</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>17.0</string>
+  <key>UIMainStoryboardFile</key>
+  <string></string>
+  <key>UISupportedInterfaceOrientations</key>
+  <string>UIInterfaceOrientationPortrait</string>
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>Operator Seal needs access to your photo library to select a photo for sealing.</string>
+</dict>
+</plist>

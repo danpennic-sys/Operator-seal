@@ -1,0 +1,23 @@
+# XcodeGen spec — build scaffolding only, not part of ChatGPT's app code.
+# Lets XcodeGen generate the Info.plist; ChatGPT's Info.plist is NOT wired in.
+name: OperatorSeal
+options:
+  bundleIdPrefix: com.operatorpages
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  OperatorSeal:
+    type: application
+    platform: iOS
+    sources:
+      - OperatorSealApp.swift
+      - KeychainManager.swift
+      - SealedRecord.swift
+      - Extensions.swift
+      - ContentView.swift
+      - SealView.swift
+      - VerifyView.swift
+      - HistoryView.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.operatorpages.seal
