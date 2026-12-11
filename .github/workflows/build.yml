@@ -1,0 +1,19 @@
+# Build check only: compiles ChatGPT's round-2 code unchanged on a real Mac runner.
+# No signing, no submission, no publishing.
+name: Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build
+        run: xcodebuild build -scheme OperatorSeal -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=No
