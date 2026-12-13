@@ -20,7 +20,7 @@ struct ContentView: View {
                 .tabItem { Label("History", systemImage: "clock") }
                 .tag(AppTab.history)
         }
-        .tint(.primary)
+        .tint(.blue)
         .onAppear {
             // Generate a key on first launch if none exists.
             // generateKey() does nothing when a key is already present.
