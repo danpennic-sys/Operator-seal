@@ -25,17 +25,17 @@ struct HistoryView: View {
             Group {
                 if entries.isEmpty {
                     Text("No sealed records yet.")
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                 } else {
                     List(Array(entries.reversed())) { entry in
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: AppConstants.Spacing.xs) {
                             HStack {
                                 Text(entry.dateString)
-                                    .font(.subheadline)
+                                    .font(AppConstants.Typography.subheadline)
                                 Spacer()
                                 Text(entry.fingerprint)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
+                                    .font(AppConstants.Typography.caption)
+                                    .foregroundStyle(.secondary)
                             }
                             Text(entry.notePreview)
                                 .font(.footnote)
@@ -51,15 +51,15 @@ struct HistoryView: View {
         }
         .onAppear(perform: loadRecords)
         .sheet(item: $selectedEntry) { entry in
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: AppConstants.Spacing.md) {
                 Text("Sealed record")
-                    .font(.headline)
+                    .font(AppConstants.Typography.headline)
                 Text(entry.dateString)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                    .font(AppConstants.Typography.subheadline)
+                    .foregroundStyle(.secondary)
                 ScrollView {
                     Text(entry.recordJSON)
-                        .font(.system(.body, design: .monospaced))
+                        .font(AppConstants.Typography.mono)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

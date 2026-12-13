@@ -17,6 +17,11 @@ targets:
       - SealView.swift
       - VerifyView.swift
       - HistoryView.swift
+      - AppStyle.swift
+      - SealViewModel.swift
+      - ProofCard.swift
+      - SealComposer.swift
+      - KeyStatusBadge.swift
     info:
       path: Info.plist
       properties:
