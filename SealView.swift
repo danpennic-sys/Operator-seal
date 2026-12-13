@@ -51,6 +51,7 @@ struct SealView: View {
     @State private var selectedImage: UIImage?
     @State private var isShowingPicker = false
     @State private var errorMessage: String?
+    @FocusState private var isComposerFocused: Bool
 
     // The record shown on the proof card, and its real verification result.
     @State private var displayedJSON: String = SealedRecord.exampleJSON
@@ -74,8 +75,12 @@ struct SealView: View {
                 }
                 composer
             }
-            .padding()
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 28)
         }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Color(uiColor: .systemGroupedBackground))
         .sheet(isPresented: $isShowingPicker) {
             PHPickerProvider(uiImage: $selectedImage, isPresented: $isShowingPicker)
         }
@@ -88,46 +93,98 @@ struct SealView: View {
     // MARK: - Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("OPERATOR SEAL")
-                .font(.title2)
-                .fontWeight(.bold)
-            Text("Proof, not promise.")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-            if let keyFingerprint = keyFingerprint {
-                Text("Your key · \(keyFingerprint)…")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            } else {
-                Text("No key yet — one is made when you seal.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("OPERATOR SEAL")
+                        .font(.caption)
+                        .fontWeight(.bold)
+                        .foregroundColor(.secondary)
+                        .tracking(1.4)
+                    Text("Proof, not promise.")
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .minimumScaleFactor(0.8)
+                }
+                Spacer()
+                keyBadge
             }
         }
+        .padding(.top, 8)
+    }
+
+    private var keyBadge: some View {
+        HStack(spacing: 7) {
+            Circle()
+                .fill(keyFingerprint == nil ? Color.secondary : Color.green)
+                .frame(width: 7, height: 7)
+            if let keyFingerprint = keyFingerprint {
+                Text(keyFingerprint)
+                    .font(.caption.monospaced())
+                    .fontWeight(.semibold)
+            } else {
+                Text("KEY PENDING")
+                    .font(.caption)
+                    .fontWeight(.semibold)
+            }
+        }
+        .foregroundColor(.secondary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(.regularMaterial)
+        .clipShape(Capsule())
     }
 
     // MARK: - Proof card
 
     private var proofCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(isExample ? "SEALED — EXAMPLE" : "SEALED — JUST NOW")
-                .font(.caption)
-                .fontWeight(.semibold)
-                .foregroundColor(.secondary)
-            Text(previewText)
-                .font(.title3)
-            Text(result.verdict.rawValue)
-                .font(.largeTitle)
-                .fontWeight(.bold)
-            Text("Verified offline · Ed25519 · SHA-256")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-            if !result.fingerprint.isEmpty {
-                Text("\(result.fingerprint)…")
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                Label(isExample ? "Example record" : "Latest seal", systemImage: "checkmark.seal.fill")
                     .font(.caption)
+                    .fontWeight(.bold)
                     .foregroundColor(.secondary)
+                    .textCase(.uppercase)
+                    .labelStyle(.titleAndIcon)
+                Spacer()
+                Text("OFFLINE")
+                    .font(.caption2)
+                    .fontWeight(.bold)
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Color.secondary.opacity(0.12))
+                    .clipShape(Capsule())
             }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(previewText)
+                    .font(.title3)
+                    .fontWeight(.semibold)
+                    .lineLimit(3)
+                    .frame(minHeight: 30, alignment: .leading)
+
+                HStack(spacing: 8) {
+                    Image(systemName: result.verdict == .pass ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundColor(verdictColor)
+                    Text(result.verdict.rawValue)
+                        .font(.system(size: 28, weight: .heavy, design: .rounded))
+                        .foregroundColor(verdictColor)
+                }
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Ed25519 · SHA-256")
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                if !result.fingerprint.isEmpty {
+                    Text("Record key  \(result.fingerprint)…")
+                        .font(.caption.monospaced())
+                        .foregroundColor(.secondary)
+                }
+            }
+
             HStack(spacing: 12) {
                 Button("Verify this") {
                     result = SealedRecord.verify(json: displayedJSON)
@@ -135,15 +192,32 @@ struct SealView: View {
                 .buttonStyle(.bordered)
                 if let shareURL = shareURL {
                     ShareLink(item: shareURL) {
-                        Text("Share")
+                        Label("Share", systemImage: "square.and.arrow.up")
                     }
+                    .buttonStyle(.bordered)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(Color.secondary.opacity(0.1))
-        .cornerRadius(10)
+        .padding(18)
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(Color.secondary.opacity(0.14), lineWidth: 1)
+        )
+        .cornerRadius(18)
+        .shadow(color: .black.opacity(0.04), radius: 10, y: 4)
+    }
+
+    private var verdictColor: Color {
+        switch result.verdict {
+        case .pass:
+            return .green
+        case .fail:
+            return .red
+        case .indeterminate:
+            return .orange
+        }
     }
 
     private var previewText: String {
@@ -170,37 +244,83 @@ struct SealView: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("What are you sealing?")
-                .font(.headline)
-            TextEditor(text: $noteText)
-                .frame(minHeight: 100)
-                .border(Color.gray, width: 1)
-            HStack(alignment: .top, spacing: 12) {
+            Text("CREATE A SEAL")
+                .font(.caption)
+                .fontWeight(.bold)
+                .foregroundColor(.secondary)
+                .tracking(1)
+
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $noteText)
+                    .focused($isComposerFocused)
+                    .frame(minHeight: 120)
+                    .padding(10)
+                    .scrollContentBackground(.hidden)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(isComposerFocused ? Color.accentColor : Color.secondary.opacity(0.18), lineWidth: 1)
+                    )
+                if noteText.isEmpty {
+                    Text("Add a note, a location, or a work record...")
+                        .font(.body)
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 18)
+                        .allowsHitTesting(false)
+                }
+            }
+
+            HStack(alignment: .center, spacing: 10) {
                 if let image = selectedImage {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
-                        .frame(height: 80)
+                        .frame(width: 56, height: 56)
                         .cornerRadius(8)
                 }
-                Button(selectedImage == nil ? "Add photo" : "Change photo") {
+                Button {
                     isShowingPicker = true
+                } label: {
+                    Label(selectedImage == nil ? "Add photo" : "Change photo", systemImage: "photo")
                 }
                 .buttonStyle(.bordered)
                 if selectedImage != nil {
-                    Button("Remove") {
+                    Button {
                         selectedImage = nil
+                    } label: {
+                        Image(systemName: "trash")
                     }
                     .buttonStyle(.bordered)
+                    .tint(.red)
                 }
+                Spacer()
             }
-            Button("SEAL") {
+
+            Button {
+                isComposerFocused = false
                 sealRecord()
+            } label: {
+                HStack {
+                    Image(systemName: "seal.fill")
+                    Text("SEAL RECORD")
+                        .fontWeight(.bold)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
             }
             .buttonStyle(.borderedProminent)
-            .frame(maxWidth: .infinity)
+            .tint(.primary)
             .disabled(!canSeal)
         }
+        .padding(16)
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(Color.secondary.opacity(0.14), lineWidth: 1)
+        )
     }
 
     // MARK: - Sealing
