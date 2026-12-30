@@ -17,3 +17,5 @@ jobs:
         run: xcodegen generate
       - name: Build
         run: xcodebuild build -scheme OperatorSeal -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=No
+      - name: Test
+        run: xcodebuild test -scheme OperatorSeal -destination 'platform=iOS Simulator,name=iPhone 16' CODE_SIGNING_ALLOWED=No
