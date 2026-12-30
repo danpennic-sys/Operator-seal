@@ -1,46 +1,39 @@
 import Foundation
 import SwiftUI
 
-// Paste a record, get exactly PASS / FAIL / INDETERMINATE. The verdict
-// comes from the one shared verifier in SealedRecord.swift.
+// Paste a record, get exactly PASS / FAIL / INDETERMINATE.
 struct VerifyView: View {
-    @State private var inputJSON: String = ""
-    @State private var result: VerificationResult?
+    @StateObject private var viewModel = VerifyViewModel()
 
     var body: some View {
-        VStack(spacing: 20) {
-            TextEditor(text: $inputJSON)
-                .frame(height: 250)
-                .border(Color.gray, width: 1)
+        VStack(spacing: AppConstants.Spacing.lg) {
+            TextEditor(text: $viewModel.inputJSON)
+                .frame(height: AppConstants.Size.verifyEditorHeight)
+                .overlay(
+                    RoundedRectangle(cornerRadius: AppConstants.Size.thumbnailCornerRadius)
+                        .stroke(Color.secondary.opacity(0.4), lineWidth: 1)
+                )
 
             HStack {
-                Button("Verify") {
-                    result = SealedRecord.verify(json: inputJSON)
-                }
-                .buttonStyle(.borderedProminent)
-                Button("Clear") {
-                    inputJSON = ""
-                    result = nil
-                }
-                .buttonStyle(.bordered)
+                Button("Verify", action: viewModel.verify)
+                    .buttonStyle(.borderedProminent)
+                Button("Clear", action: viewModel.clear)
+                    .buttonStyle(.bordered)
             }
 
-            if let result = result {
-                VStack(spacing: 8) {
+            if let result = viewModel.result {
+                VStack(spacing: AppConstants.Spacing.sm) {
                     Text(result.verdict.rawValue)
-                        .font(.largeTitle)
-                        .fontWeight(.bold)
+                        .font(AppConstants.Typography.verdict)
                     Text(result.explanation)
-                        .font(.subheadline)
+                        .font(AppConstants.Typography.subheadline)
                     if !result.fingerprint.isEmpty {
                         Text("\(result.fingerprint)…")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                            .font(AppConstants.Typography.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
-                .padding()
-                .background(Color.secondary.opacity(0.1))
-                .cornerRadius(10)
+                .cardStyle()
             }
 
             Spacer()
